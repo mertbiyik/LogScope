@@ -38,7 +38,9 @@ import org.testcontainers.utility.DockerImageName;
 @AutoConfigureMockMvc
 @TestPropertySource(properties = {
     "logscope.security.jwt.secret=integration-test-secret-with-at-least-32-bytes",
-    "logscope.security.jwt.expiration-ms=3600000"
+    "logscope.security.jwt.expiration-ms=3600000",
+    "spring.rabbitmq.listener.simple.auto-startup=false",
+    "logscope.elasticsearch.initialize-index=false"
 })
 class LogIngestionIntegrationTest extends PostgresContainerSupport {
 

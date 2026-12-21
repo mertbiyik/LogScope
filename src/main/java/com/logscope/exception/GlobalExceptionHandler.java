@@ -93,6 +93,12 @@ public class GlobalExceptionHandler {
         return response(HttpStatus.BAD_REQUEST, "Validation failed", request, validationErrors);
     }
 
+    @ExceptionHandler(InvalidQueryParameterException.class)
+    ResponseEntity<ErrorResponse> handleInvalidQueryParameter(
+            InvalidQueryParameterException exception, HttpServletRequest request) {
+        return response(HttpStatus.BAD_REQUEST, exception.getMessage(), request, null);
+    }
+
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     ResponseEntity<ErrorResponse> handleTypeMismatch(
             MethodArgumentTypeMismatchException exception, HttpServletRequest request) {

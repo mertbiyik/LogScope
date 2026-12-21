@@ -27,7 +27,9 @@ import org.springframework.test.web.servlet.MvcResult;
 @TestPropertySource(properties = {
     "logscope.security.jwt.secret=integration-test-secret-with-at-least-32-bytes",
     "logscope.security.jwt.expiration-ms=3600000",
-    "spring.rabbitmq.password=unused-in-flow-test"
+    "spring.rabbitmq.password=unused-in-flow-test",
+    "spring.rabbitmq.listener.simple.auto-startup=false",
+    "logscope.elasticsearch.initialize-index=false"
 })
 class LogScopeFlowIntegrationTest extends PostgresContainerSupport {
 

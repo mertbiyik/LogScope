@@ -22,6 +22,19 @@ spring:
     port: ${RABBITMQ_PORT:5672}
     username: ${RABBITMQ_USER:logscope}
     password: ${RABBITMQ_PASSWORD}
+    listener:
+      simple:
+        acknowledge-mode: auto
+        default-requeue-rejected: false
+        prefetch: 10
+        retry:
+          enabled: true
+          max-attempts: 3
+          initial-interval: 1000ms
+          multiplier: 2.0
+          max-interval: 10000ms
+  elasticsearch:
+    uris: ${ELASTICSEARCH_URIS:http://localhost:${ELASTICSEARCH_PORT:9200}}
 
 springdoc:
   api-docs:
@@ -41,3 +54,6 @@ logscope:
     dlx: logscope.logs.dlx
     dlq: logscope.logs.dlq
     dlq-routing-key: logs.dlq
+  elasticsearch:
+    index-name: logscope-logs
+    initialize-index: true
