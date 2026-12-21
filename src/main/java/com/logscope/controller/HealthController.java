@@ -1,6 +1,7 @@
 package com.logscope.controller;
 
 import com.logscope.dto.HealthResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import java.time.Clock;
 import java.time.Instant;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -18,6 +19,7 @@ public class HealthController {
     }
 
     @GetMapping
+    @SecurityRequirements()
     public HealthResponse health() {
         return new HealthResponse("UP", Instant.now(clock));
     }
