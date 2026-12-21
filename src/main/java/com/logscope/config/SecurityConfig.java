@@ -1,11 +1,15 @@
 package com.logscope.config;
 
+import com.logscope.security.ApiKeyAuthenticationFilter;
 import com.logscope.security.JwtAuthenticationFilter;
 import com.logscope.security.JwtService;
 import com.logscope.security.RestAccessDeniedHandler;
 import com.logscope.security.RestAuthenticationEntryPoint;
+import com.logscope.service.ApiKeyService;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -35,7 +39,31 @@ public class SecurityConfig {
     }
 
     @Bean
-    SecurityFilterChain securityFilterChain(
+    @Order(1)
+    SecurityFilterChain ingestionSecurityFilterChain(
+            HttpSecurity http,
+            ObjectProvider<ApiKeyService> apiKeyServiceProvider,
+            RestAuthenticationEntryPoint authenticationEntryPoint,
+            RestAccessDeniedHandler accessDeniedHandler) throws Exception {
+        return http
+                .securityMatcher("/api/v1/logs", "/api/v1/logs/**")
+                .csrf(AbstractHttpConfigurer::disable)
+                .httpBasic(AbstractHttpConfigurer::disable)
+                .formLogin(AbstractHttpConfigurer::disable)
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .exceptionHandling(exceptions -> exceptions
+                        .authenticationEntryPoint(authenticationEntryPoint)
+                        .accessDeniedHandler(accessDeniedHandler))
+                .authorizeHttpRequests(auth -> auth.anyRequest().authenticated())
+                .addFilterBefore(
+                        new ApiKeyAuthenticationFilter(apiKeyServiceProvider.getIfAvailable()),
+                        UsernamePasswordAuthenticationFilter.class)
+                .build();
+    }
+
+    @Bean
+    @Order(2)
+    SecurityFilterChain apiSecurityFilterChain(
             HttpSecurity http,
             JwtService jwtService,
             RestAuthenticationEntryPoint authenticationEntryPoint,

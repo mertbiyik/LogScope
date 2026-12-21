@@ -2,11 +2,14 @@ package com.logscope.exception;
 
 import com.logscope.dto.ErrorResponse;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.ConstraintViolationException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.MessageSourceResolvable;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -14,9 +17,12 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
+import org.springframework.validation.method.ParameterErrors;
+import org.springframework.validation.method.ParameterValidationResult;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
@@ -40,6 +46,49 @@ public class GlobalExceptionHandler {
                         this::validationMessage,
                         (firstMessage, duplicateMessage) -> firstMessage,
                         LinkedHashMap::new));
+
+        return response(HttpStatus.BAD_REQUEST, "Validation failed", request, validationErrors);
+    }
+
+    @ExceptionHandler(HandlerMethodValidationException.class)
+    ResponseEntity<ErrorResponse> handleMethodValidation(
+            HandlerMethodValidationException exception, HttpServletRequest request) {
+        Map<String, String> validationErrors = new LinkedHashMap<>();
+        for (ParameterValidationResult result : exception.getParameterValidationResults()) {
+            String parameterName = result.getMethodParameter().getParameterName();
+            if (parameterName == null) {
+                parameterName = "request";
+            }
+            if (result instanceof ParameterErrors parameterErrors) {
+                Object index = parameterErrors.getContainerIndex();
+                String prefix = index != null ? parameterName + "[" + index + "]." : "";
+                for (FieldError fieldError : parameterErrors.getFieldErrors()) {
+                    validationErrors.putIfAbsent(prefix + fieldError.getField(), validationMessage(fieldError));
+                }
+            } else {
+                Object index = result.getContainerIndex();
+                String key = index != null ? parameterName + "[" + index + "]" : parameterName;
+                for (MessageSourceResolvable error : result.getResolvableErrors()) {
+                    String message = error.getDefaultMessage() == null ? "Invalid value" : error.getDefaultMessage();
+                    validationErrors.putIfAbsent(key, message);
+                }
+            }
+        }
+
+        return response(HttpStatus.BAD_REQUEST, "Validation failed", request, validationErrors);
+    }
+
+    @ExceptionHandler(ConstraintViolationException.class)
+    ResponseEntity<ErrorResponse> handleConstraintViolation(
+            ConstraintViolationException exception, HttpServletRequest request) {
+        Map<String, String> validationErrors = new LinkedHashMap<>();
+        for (ConstraintViolation<?> violation : exception.getConstraintViolations()) {
+            String path = violation.getPropertyPath().toString();
+            int dotIndex = path.indexOf('.');
+            String field = dotIndex >= 0 ? path.substring(dotIndex + 1) : path;
+            String message = violation.getMessage() == null ? "Invalid value" : violation.getMessage();
+            validationErrors.putIfAbsent(field, message);
+        }
 
         return response(HttpStatus.BAD_REQUEST, "Validation failed", request, validationErrors);
     }
