@@ -42,6 +42,20 @@ springdoc:
   swagger-ui:
     path: /swagger-ui.html
 
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: when_authorized
+  metrics:
+    tags:
+      application: logscope
+
 logscope:
   security:
     jwt:
@@ -57,3 +71,9 @@ logscope:
   elasticsearch:
     index-name: logscope-logs
     initialize-index: true
+  rate-limit:
+    enabled: ${RATE_LIMIT_ENABLED:true}
+    capacity: ${RATE_LIMIT_CAPACITY:100}
+    refill-tokens: ${RATE_LIMIT_REFILL_TOKENS:100}
+    refill-period-seconds: ${RATE_LIMIT_REFILL_PERIOD_SECONDS:60}
+    max-cached-buckets: ${RATE_LIMIT_MAX_CACHED_BUCKETS:10000}

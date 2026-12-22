@@ -1,0 +1,12 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: "logscope"
+    metrics_path: "/actuator/prometheus"
+    static_configs:
+      # Adjust the port if SERVER_PORT in .env differs from 8080 (e.g., 8081).
+      - targets: ["host.docker.internal:8080"]
+        labels:
+          application: "logscope"

@@ -1,7 +1,10 @@
 package com.logscope.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
@@ -11,6 +14,7 @@ import com.logscope.dto.BatchLogAcceptedResponse;
 import com.logscope.dto.LogAcceptedResponse;
 import com.logscope.dto.LogEvent;
 import com.logscope.dto.LogIngestionRequest;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -36,6 +40,7 @@ class LogIngestionServiceTest {
     @Mock
     private RabbitTemplate rabbitTemplate;
 
+    private SimpleMeterRegistry meterRegistry;
     private LogIngestionService logIngestionService;
 
     @BeforeEach
@@ -48,7 +53,9 @@ class LogIngestionServiceTest {
                 "logscope.logs.dlq",
                 "logs.dlq");
         Clock clock = Clock.fixed(FIXED_TIME, ZoneOffset.UTC);
-        logIngestionService = new LogIngestionService(rabbitTemplate, properties, clock);
+        meterRegistry = new SimpleMeterRegistry();
+        LogScopeMetrics metrics = new LogScopeMetrics(meterRegistry);
+        logIngestionService = new LogIngestionService(rabbitTemplate, properties, clock, metrics);
     }
 
     @Test
@@ -85,6 +92,8 @@ class LogIngestionServiceTest {
         assertThat(event.receivedAt()).isEqualTo(FIXED_TIME);
         assertThat(event.traceId()).isEqualTo("trace-xyz-999");
         assertThat(event.metadata()).containsEntry("attempt", 2).containsEntry("optionalDetail", null);
+        assertThat(meterRegistry.get(LogScopeMetrics.LOGS_INGESTED_METRIC)
+                .tag("type", LogScopeMetrics.TYPE_SINGLE).counter().count()).isEqualTo(1.0);
     }
 
     @Test
@@ -135,5 +144,22 @@ class LogIngestionServiceTest {
         assertThat(published.get(1).eventId()).isEqualTo(response.eventIds().get(1));
         assertThat(published.get(1).projectId()).isEqualTo(projectId);
         assertThat(published.get(1).level()).isEqualTo(LogLevel.FATAL);
+        assertThat(meterRegistry.get(LogScopeMetrics.LOGS_INGESTED_METRIC)
+                .tag("type", LogScopeMetrics.TYPE_BATCH).counter().count()).isEqualTo(2.0);
+    }
+
+    @Test
+    void ingestFailureIncrementsFailedMetricAndRethrows() {
+        UUID projectId = UUID.randomUUID();
+        LogIngestionRequest request = new LogIngestionRequest(
+                LogLevel.ERROR, "Broker down", "orders", null, null, null);
+        doThrow(new IllegalStateException("RabbitMQ unreachable"))
+                .when(rabbitTemplate).convertAndSend(eq(EXCHANGE), eq(ROUTING_KEY), any(LogEvent.class));
+
+        assertThatThrownBy(() -> logIngestionService.ingest(projectId, request))
+                .isInstanceOf(IllegalStateException.class);
+
+        assertThat(meterRegistry.get(LogScopeMetrics.LOGS_FAILED_METRIC)
+                .tag("stage", LogScopeMetrics.STAGE_INGESTION).counter().count()).isEqualTo(1.0);
     }
 }

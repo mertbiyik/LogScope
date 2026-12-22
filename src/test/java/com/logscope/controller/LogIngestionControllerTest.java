@@ -7,6 +7,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -19,6 +20,7 @@ import com.logscope.dto.LogAcceptedResponse;
 import com.logscope.dto.LogIngestionRequest;
 import com.logscope.exception.ErrorResponseFactory;
 import com.logscope.exception.GlobalExceptionHandler;
+import com.logscope.exception.RateLimitExceededException;
 import com.logscope.security.ApiKeyAuthenticationFilter;
 import com.logscope.security.ApiKeyPrincipal;
 import com.logscope.security.JwtService;
@@ -26,6 +28,8 @@ import com.logscope.security.RestAccessDeniedHandler;
 import com.logscope.security.RestAuthenticationEntryPoint;
 import com.logscope.service.ApiKeyService;
 import com.logscope.service.LogIngestionService;
+import com.logscope.service.RateLimitService;
+import com.logscope.service.RateLimitService.RateLimitDecision;
 import com.logscope.support.TestJwtPropertiesConfig;
 import java.time.Instant;
 import java.util.List;
@@ -75,8 +79,11 @@ class LogIngestionControllerTest {
     @MockitoBean
     private LogIngestionService logIngestionService;
 
+    @MockitoBean
+    private RateLimitService rateLimitService;
+
     @Test
-    void ingestWithValidApiKeyReturns202AndIgnoresClientSuppliedProjectId() throws Exception {
+    void ingestWithValidApiKeyReturns202WithRateLimitHeadersAndIgnoresSpoofedProjectId() throws Exception {
         UUID keyId = UUID.randomUUID();
         UUID authenticatedProjectId = UUID.randomUUID();
         UUID spoofedProjectId = UUID.randomUUID();
@@ -84,6 +91,8 @@ class LogIngestionControllerTest {
 
         when(apiKeyService.authenticate(VALID_API_KEY))
                 .thenReturn(Optional.of(new ApiKeyPrincipal(keyId, authenticatedProjectId)));
+        when(rateLimitService.consume(authenticatedProjectId, 1L))
+                .thenReturn(new RateLimitDecision(100, 99));
         when(logIngestionService.ingest(eq(authenticatedProjectId), any(LogIngestionRequest.class)))
                 .thenReturn(new LogAcceptedResponse(1, eventId));
 
@@ -101,10 +110,39 @@ class LogIngestionControllerTest {
                                 }
                                 """.formatted(spoofedProjectId)))
                 .andExpect(status().isAccepted())
+                .andExpect(header().string(RateLimitService.HEADER_LIMIT, "100"))
+                .andExpect(header().string(RateLimitService.HEADER_REMAINING, "99"))
                 .andExpect(jsonPath("$.accepted").value(1))
                 .andExpect(jsonPath("$.eventId").value(eventId.toString()));
 
+        verify(rateLimitService).consume(authenticatedProjectId, 1L);
         verify(logIngestionService).ingest(eq(authenticatedProjectId), any(LogIngestionRequest.class));
+    }
+
+    @Test
+    void ingestWhenRateLimitExceededReturns429WithStandardHeadersAndErrorBody() throws Exception {
+        UUID projectId = UUID.randomUUID();
+        when(apiKeyService.authenticate(VALID_API_KEY))
+                .thenReturn(Optional.of(new ApiKeyPrincipal(UUID.randomUUID(), projectId)));
+        when(rateLimitService.consume(projectId, 1L))
+                .thenThrow(new RateLimitExceededException(100, 15));
+
+        mockMvc.perform(post("/api/v1/logs")
+                        .header(ApiKeyAuthenticationFilter.API_KEY_HEADER, VALID_API_KEY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"level":"INFO","message":"rate limited","service":"demo"}
+                                """))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().string(RateLimitService.HEADER_LIMIT, "100"))
+                .andExpect(header().string(RateLimitService.HEADER_REMAINING, "0"))
+                .andExpect(header().string(RateLimitService.HEADER_RETRY_AFTER, "15"))
+                .andExpect(jsonPath("$.status").value(429))
+                .andExpect(jsonPath("$.error").value("Too Many Requests"))
+                .andExpect(jsonPath("$.message").value("Rate limit exceeded. Try again later."))
+                .andExpect(jsonPath("$.path").value("/api/v1/logs"));
+
+        verify(logIngestionService, never()).ingest(any(), any());
     }
 
     @Test
@@ -178,12 +216,14 @@ class LogIngestionControllerTest {
     }
 
     @Test
-    void ingestBatchJsonArrayReturns202Accepted() throws Exception {
+    void ingestBatchJsonArrayConsumesBatchSizeTokensAndReturns202WithHeaders() throws Exception {
         UUID projectId = UUID.randomUUID();
         UUID id1 = UUID.randomUUID();
         UUID id2 = UUID.randomUUID();
         when(apiKeyService.authenticate(VALID_API_KEY))
                 .thenReturn(Optional.of(new ApiKeyPrincipal(UUID.randomUUID(), projectId)));
+        when(rateLimitService.consume(projectId, 2L))
+                .thenReturn(new RateLimitDecision(100, 98));
         when(logIngestionService.ingestBatch(eq(projectId), anyList()))
                 .thenReturn(new BatchLogAcceptedResponse(2, List.of(id1, id2)));
 
@@ -197,9 +237,40 @@ class LogIngestionControllerTest {
                                 ]
                                 """))
                 .andExpect(status().isAccepted())
+                .andExpect(header().string(RateLimitService.HEADER_LIMIT, "100"))
+                .andExpect(header().string(RateLimitService.HEADER_REMAINING, "98"))
                 .andExpect(jsonPath("$.accepted").value(2))
                 .andExpect(jsonPath("$.eventIds[0]").value(id1.toString()))
                 .andExpect(jsonPath("$.eventIds[1]").value(id2.toString()));
+
+        verify(rateLimitService).consume(projectId, 2L);
+    }
+
+    @Test
+    void ingestBatchRateLimitExceededReturns429() throws Exception {
+        UUID projectId = UUID.randomUUID();
+        when(apiKeyService.authenticate(VALID_API_KEY))
+                .thenReturn(Optional.of(new ApiKeyPrincipal(UUID.randomUUID(), projectId)));
+        when(rateLimitService.consume(projectId, 2L))
+                .thenThrow(new RateLimitExceededException(5, 24));
+
+        mockMvc.perform(post("/api/v1/logs/batch")
+                        .header(ApiKeyAuthenticationFilter.API_KEY_HEADER, VALID_API_KEY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                [
+                                  {"level":"INFO","message":"Log 1","service":"scheduler"},
+                                  {"level":"INFO","message":"Log 2","service":"scheduler"}
+                                ]
+                                """))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().string(RateLimitService.HEADER_LIMIT, "5"))
+                .andExpect(header().string(RateLimitService.HEADER_REMAINING, "0"))
+                .andExpect(header().string(RateLimitService.HEADER_RETRY_AFTER, "24"))
+                .andExpect(jsonPath("$.status").value(429))
+                .andExpect(jsonPath("$.path").value("/api/v1/logs/batch"));
+
+        verify(logIngestionService, never()).ingestBatch(any(), anyList());
     }
 
     @Test

@@ -143,6 +143,21 @@ public class GlobalExceptionHandler {
         return response(HttpStatus.CONFLICT, exception.getMessage(), request, null);
     }
 
+    @ExceptionHandler(RateLimitExceededException.class)
+    ResponseEntity<ErrorResponse> handleRateLimitExceeded(
+            RateLimitExceededException exception, HttpServletRequest request) {
+        ErrorResponse body = errorResponseFactory.create(
+                HttpStatus.TOO_MANY_REQUESTS,
+                exception.getMessage(),
+                request.getRequestURI(),
+                null);
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header("X-RateLimit-Limit", String.valueOf(exception.getLimit()))
+                .header("X-RateLimit-Remaining", "0")
+                .header("Retry-After", String.valueOf(exception.getRetryAfterSeconds()))
+                .body(body);
+    }
+
     @ExceptionHandler(DataIntegrityViolationException.class)
     ResponseEntity<ErrorResponse> handleDataIntegrityViolation(HttpServletRequest request) {
         return response(HttpStatus.CONFLICT, "Resource conflicts with existing data", request, null);

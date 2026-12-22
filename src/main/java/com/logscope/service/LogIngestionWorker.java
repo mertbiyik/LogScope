@@ -3,6 +3,7 @@ package com.logscope.service;
 import com.logscope.domain.LogDocument;
 import com.logscope.dto.LogEvent;
 import com.logscope.repository.LogDocumentRepository;
+import io.micrometer.core.instrument.Timer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.AmqpRejectAndDontRequeueException;
@@ -15,9 +16,13 @@ public class LogIngestionWorker {
     private static final Logger log = LoggerFactory.getLogger(LogIngestionWorker.class);
 
     private final LogDocumentRepository logDocumentRepository;
+    private final LogScopeMetrics metrics;
 
-    public LogIngestionWorker(LogDocumentRepository logDocumentRepository) {
+    public LogIngestionWorker(
+            LogDocumentRepository logDocumentRepository,
+            LogScopeMetrics metrics) {
         this.logDocumentRepository = logDocumentRepository;
+        this.metrics = metrics;
     }
 
     @RabbitListener(queues = "${logscope.rabbitmq.queue}")
@@ -25,9 +30,12 @@ public class LogIngestionWorker {
         validatePayload(event);
 
         LogDocument document = toDocument(event);
+        Timer.Sample sample = metrics.startWorkerIndexingTimer();
         try {
             logDocumentRepository.save(document);
+            metrics.recordLogIndexed(event.level());
         } catch (RuntimeException ex) {
+            metrics.recordLogFailed(LogScopeMetrics.STAGE_WORKER);
             log.error(
                     "Failed to index log event: eventId={}, projectId={}, level={}, service={}",
                     event.eventId(),
@@ -36,6 +44,8 @@ public class LogIngestionWorker {
                     event.service(),
                     ex);
             throw ex;
+        } finally {
+            metrics.stopWorkerIndexingTimer(sample);
         }
     }
 
@@ -62,6 +72,7 @@ public class LogIngestionWorker {
                 || event.message() == null
                 || event.message().isBlank()
                 || event.timestamp() == null) {
+            metrics.recordLogFailed(LogScopeMetrics.STAGE_WORKER);
             log.warn(
                     "Rejecting invalid log event without requeue: eventId={}, projectId={}, level={}, service={}",
                     event != null ? event.eventId() : null,
