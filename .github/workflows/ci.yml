@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: Build, Test & Container Check
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+
+      - name: Ensure mvnw uses LF line endings and is executable
+        run: |
+          if grep -q $'\r' mvnw; then
+            echo "mvnw contains CRLF line endings; normalizing to LF"
+            sed -i 's/\r$//' mvnw
+          fi
+          chmod +x mvnw
+
+      - name: Run full test suite (Unit, Web & Testcontainers)
+        run: ./mvnw -B verify
+
+      - name: Ensure no Testcontainers integration tests were skipped
+        run: |
+          if grep -rn 'skipped="[1-9]' target/surefire-reports/*.xml; then
+            echo "ERROR: One or more tests were skipped in CI!"
+            exit 1
+          fi
+
+      - name: Upload Surefire test reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: surefire-reports
+          path: target/surefire-reports/**
+          if-no-files-found: ignore
+
+      - name: Verify Docker image build
+        run: docker build -t logscope:ci .
+
+      - name: Validate Docker Compose configurations
+        run: |
+          docker compose --env-file .env.example config -q
+          docker compose --env-file .env.example --profile monitoring config -q

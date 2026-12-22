@@ -1,0 +1,30 @@
+# Build output and Maven artifacts
+target/
+*.log
+
+# VCS and CI
+.git/
+.gitignore
+.gitattributes
+.github/
+
+# IDE and editor metadata
+.idea/
+.vscode/
+.settings/
+.classpath
+.project
+*.iml
+
+# Local secrets and environment files
+.env
+.env.*
+!.env.example
+
+# Documentation and local monitoring configs
+docs/
+monitoring/
+README.md
+CLAUDE.md
+docker-compose.yml
+Dockerfile

@@ -6,7 +6,9 @@ scrape_configs:
   - job_name: "logscope"
     metrics_path: "/actuator/prometheus"
     static_configs:
-      # Adjust the port if SERVER_PORT in .env differs from 8080 (e.g., 8081).
-      - targets: ["host.docker.internal:8080"]
+      # Default target for the containerized 'app' service in docker-compose.yml.
+      # If running Spring Boot on the host outside Docker (./mvnw spring-boot:run),
+      # replace "app:8080" with "host.docker.internal:8080" (or your custom SERVER_PORT).
+      - targets: ["app:8080"]
         labels:
           application: "logscope"
