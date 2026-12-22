@@ -138,7 +138,11 @@ public class GlobalExceptionHandler {
         return response(HttpStatus.NOT_FOUND, "Resource not found", request, null);
     }
 
-    @ExceptionHandler({EmailAlreadyExistsException.class, ProjectNameAlreadyExistsException.class})
+    @ExceptionHandler({
+        EmailAlreadyExistsException.class,
+        ProjectNameAlreadyExistsException.class,
+        AlertRuleNameAlreadyExistsException.class
+    })
     ResponseEntity<ErrorResponse> handleConflict(RuntimeException exception, HttpServletRequest request) {
         return response(HttpStatus.CONFLICT, exception.getMessage(), request, null);
     }

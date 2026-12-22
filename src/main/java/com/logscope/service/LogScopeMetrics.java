@@ -15,6 +15,7 @@ public class LogScopeMetrics {
     public static final String LOGS_INDEXED_METRIC = "logscope_logs_indexed_total";
     public static final String LOGS_FAILED_METRIC = "logscope_logs_failed_total";
     public static final String RATE_LIMIT_REJECTED_METRIC = "logscope_rate_limit_rejected_total";
+    public static final String ALERTS_TRIGGERED_METRIC = "logscope_alerts_triggered_total";
     public static final String WORKER_INDEXING_DURATION_METRIC = "logscope_worker_indexing_duration";
 
     public static final String TYPE_SINGLE = "single";
@@ -26,6 +27,7 @@ public class LogScopeMetrics {
     private final Counter singleIngestedCounter;
     private final Counter batchIngestedCounter;
     private final Map<LogLevel, Counter> indexedByLevelCounters;
+    private final Map<LogLevel, Counter> alertsTriggeredByLevelCounters;
     private final Counter ingestionFailedCounter;
     private final Counter workerFailedCounter;
     private final Counter rateLimitRejectedCounter;
@@ -45,12 +47,19 @@ public class LogScopeMetrics {
                 .register(meterRegistry);
 
         this.indexedByLevelCounters = new EnumMap<>(LogLevel.class);
+        this.alertsTriggeredByLevelCounters = new EnumMap<>(LogLevel.class);
         for (LogLevel level : LogLevel.values()) {
             Counter counter = Counter.builder(LOGS_INDEXED_METRIC)
                     .description("Total number of log documents indexed into Elasticsearch by the worker")
                     .tag("level", level.name())
                     .register(meterRegistry);
             this.indexedByLevelCounters.put(level, counter);
+
+            Counter alertCounter = Counter.builder(ALERTS_TRIGGERED_METRIC)
+                    .description("Total number of alert events triggered by the alerting engine")
+                    .tag("level", level.name())
+                    .register(meterRegistry);
+            this.alertsTriggeredByLevelCounters.put(level, alertCounter);
         }
 
         this.ingestionFailedCounter = Counter.builder(LOGS_FAILED_METRIC)
@@ -103,6 +112,16 @@ public class LogScopeMetrics {
 
     public void recordRateLimitRejected() {
         rateLimitRejectedCounter.increment();
+    }
+
+    public void recordAlertTriggered(LogLevel level) {
+        if (level == null) {
+            return;
+        }
+        Counter counter = alertsTriggeredByLevelCounters.get(level);
+        if (counter != null) {
+            counter.increment();
+        }
     }
 
     public Timer.Sample startWorkerIndexingTimer() {

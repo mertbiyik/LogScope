@@ -45,7 +45,8 @@ import org.testcontainers.utility.DockerImageName;
     "logscope.rate-limit.refill-tokens=5",
     "logscope.rate-limit.refill-period-seconds=60",
     "spring.rabbitmq.listener.simple.retry.initial-interval=100ms",
-    "spring.rabbitmq.listener.simple.retry.max-interval=400ms"
+    "spring.rabbitmq.listener.simple.retry.max-interval=400ms",
+    "logscope.alerting.enabled=false"
 })
 class RateLimitAndObservabilityIntegrationTest extends PostgresContainerSupport {
 

@@ -40,7 +40,8 @@ import org.testcontainers.utility.DockerImageName;
     "logscope.security.jwt.secret=integration-test-secret-with-at-least-32-bytes",
     "logscope.security.jwt.expiration-ms=3600000",
     "spring.rabbitmq.listener.simple.auto-startup=false",
-    "logscope.elasticsearch.initialize-index=false"
+    "logscope.elasticsearch.initialize-index=false",
+    "logscope.alerting.enabled=false"
 })
 class LogIngestionIntegrationTest extends PostgresContainerSupport {
 

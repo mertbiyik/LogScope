@@ -85,6 +85,9 @@ services:
       RATE_LIMIT_REFILL_TOKENS: ${RATE_LIMIT_REFILL_TOKENS:-100}
       RATE_LIMIT_REFILL_PERIOD_SECONDS: ${RATE_LIMIT_REFILL_PERIOD_SECONDS:-60}
       RATE_LIMIT_MAX_CACHED_BUCKETS: ${RATE_LIMIT_MAX_CACHED_BUCKETS:-10000}
+      ALERTING_ENABLED: ${ALERTING_ENABLED:-true}
+      ALERTING_EVALUATION_INTERVAL_MS: ${ALERTING_EVALUATION_INTERVAL_MS:-30000}
+      ALERTING_WEBHOOK_TIMEOUT_MS: ${ALERTING_WEBHOOK_TIMEOUT_MS:-3000}
     ports:
       - "${SERVER_PORT:-8080}:8080"
     healthcheck:
@@ -93,6 +96,17 @@ services:
       timeout: 5s
       retries: 5
       start_period: 40s
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    ports:
+      - "${FRONTEND_PORT:-5173}:80"
 
   prometheus:
     image: prom/prometheus:v3.2.1

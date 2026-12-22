@@ -61,3 +61,25 @@ jobs:
         run: |
           docker compose --env-file .env.example config -q
           docker compose --env-file .env.example --profile monitoring config -q
+
+  frontend-build:
+    name: Frontend Build & Image Check
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install dependencies and build React dashboard
+        working-directory: frontend
+        run: |
+          npm install
+          npm run build
+
+      - name: Verify frontend Docker image build
+        run: docker build -t logscope-frontend:ci ./frontend

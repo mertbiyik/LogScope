@@ -70,6 +70,19 @@
           "legendFormat": "avg latency (s)"
         }
       ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Alerts Triggered (by Level)",
+      "gridPos": { "h": 7, "w": 24, "x": 0, "y": 16 },
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "targets": [
+        {
+          "expr": "sum by (level) (increase(logscope_alerts_triggered_total[5m]))",
+          "legendFormat": "{{level}}"
+        }
+      ]
     }
   ]
 }

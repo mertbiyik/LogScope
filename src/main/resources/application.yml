@@ -77,3 +77,7 @@ logscope:
     refill-tokens: ${RATE_LIMIT_REFILL_TOKENS:100}
     refill-period-seconds: ${RATE_LIMIT_REFILL_PERIOD_SECONDS:60}
     max-cached-buckets: ${RATE_LIMIT_MAX_CACHED_BUCKETS:10000}
+  alerting:
+    enabled: ${ALERTING_ENABLED:true}
+    evaluation-interval-ms: ${ALERTING_EVALUATION_INTERVAL_MS:30000}
+    webhook-timeout-ms: ${ALERTING_WEBHOOK_TIMEOUT_MS:3000}

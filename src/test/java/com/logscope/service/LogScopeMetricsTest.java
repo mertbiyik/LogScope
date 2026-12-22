@@ -31,6 +31,7 @@ class LogScopeMetricsTest {
         metrics.recordLogFailed(LogScopeMetrics.STAGE_INGESTION);
         metrics.recordLogFailed(LogScopeMetrics.STAGE_WORKER);
         metrics.recordRateLimitRejected();
+        metrics.recordAlertTriggered(LogLevel.ERROR);
 
         Timer.Sample sample = metrics.startWorkerIndexingTimer();
         metrics.stopWorkerIndexingTimer(sample);
@@ -51,6 +52,7 @@ class LogScopeMetricsTest {
         assertThat(scrape).contains("logscope_logs_failed_total{application=\"logscope\",stage=\"ingestion\"} 1.0");
         assertThat(scrape).contains("logscope_logs_failed_total{application=\"logscope\",stage=\"worker\"} 1.0");
         assertThat(scrape).contains("logscope_rate_limit_rejected_total{application=\"logscope\"} 1.0");
+        assertThat(scrape).contains("logscope_alerts_triggered_total{application=\"logscope\",level=\"ERROR\"} 1.0");
         assertThat(scrape).contains("logscope_worker_indexing_duration_seconds_count{application=\"logscope\"} 1");
     }
 }
