@@ -5,6 +5,7 @@
 ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.5.7-6DB33F?logo=springboot&logoColor=white)
 ![React](https://img.shields.io/badge/React-18%20%2B%20TypeScript-61DAFB?logo=react&logoColor=0f172a)
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 **LogScope** is a self-hosted, centralized log collection, full-text search, analytics, and alerting platform built with Spring Boot 3, React + TypeScript, PostgreSQL, RabbitMQ, and Elasticsearch. It decouples high-throughput log ingestion from indexing via durable message queues, enforces strict multi-tenant isolation and batch-aware per-project rate limiting, triggers threshold alerts with cooldown and webhook delivery, and exports low-cardinality Prometheus metrics visualized in Grafana.
 
@@ -259,12 +260,14 @@ docker run --rm --network logscope_default \
 
 | Metric | Observed Value |
 | --- | --- |
-| Total HTTP Requests | `2,759` (`109.3 req/s`) |
-| Latency (All Requests) | avg `7.69 ms` · median `6.38 ms` · p90 `12.06 ms` · p95 `16.93 ms` |
+| Total HTTP Requests | `2,759` (`109.3 req/s`) — `4` `setup()` + `77` `202` + `2,678` `429` |
+| Latency (All Requests) | avg `7.69 ms` · median `6.38 ms` · p90 `12.06 ms` · p95 `16.93 ms` *(includes fast in-memory `429` rejections)* |
 | Latency (`202 Accepted` Ingest) | avg `11.6 ms` · p95 `22.91 ms` |
 | Checks Passed | `1,386 / 1,386` (**100%**) — including `X-RateLimit-*` & `Retry-After` headers |
 | Rate Limiter Protection | `141` events accepted (`77` `202` requests) · `2,678` excess requests shed with `429` |
 | Pipeline Reliability | `162 / 162` total accepted events indexed (`0` ingestion failures, `0` worker failures, avg ES indexing latency `~28.4 ms`) |
+
+> **Notes on counts:** `setup()` in [`scripts/load-test.js`](scripts/load-test.js) performs 4 bootstrap requests (`register`, `login`, `create project`, `create API key`), accounting for `4 + 77 + 2,678 = 2,759` total HTTP requests. The `162` indexed events include `21` events already ingested on the same stack prior to the `k6` run (`21 + 141 = 162`). Overall `p95` (`16.93 ms`) is lower than `202`-only `p95` (`22.91 ms`) because it includes fast in-memory `429` rejections.
 
 ---
 
